@@ -1,0 +1,9 @@
+{
+	"name": "purviewdatagovernancecheck",
+	"location": "uksouth",
+	"identity": {
+		"type": "SystemAssigned",
+		"principalId": "7dc7176d-5965-4fd9-9e60-4e15eb683230",
+		"tenantId": "3cb7cee8-65c4-4435-9a64-656244a8104a"
+	}
+}

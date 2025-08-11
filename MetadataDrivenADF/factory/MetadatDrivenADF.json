@@ -1,0 +1,9 @@
+{
+	"name": "MetadatDrivenADF",
+	"location": "eastus",
+	"identity": {
+		"type": "SystemAssigned",
+		"principalId": "b8f8ac3f-4ab2-4e12-8717-132c2d5a8f32",
+		"tenantId": "3cb7cee8-65c4-4435-9a64-656244a8104a"
+	}
+}

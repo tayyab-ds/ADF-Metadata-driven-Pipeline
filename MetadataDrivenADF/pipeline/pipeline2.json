@@ -1,0 +1,640 @@
+{
+	"name": "pipeline2",
+	"properties": {
+		"activities": [
+			{
+				"name": "GetSFTPMetadata",
+				"type": "GetMetadata",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"dataset": {
+						"referenceName": "DS_GetMetaData",
+						"type": "DatasetReference",
+						"parameters": {
+							"Sourcepath": {
+								"value": "@pipeline().parameters.SourceFolderPath",
+								"type": "Expression"
+							}
+						}
+					},
+					"fieldList": [
+						"childItems"
+					],
+					"storeSettings": {
+						"type": "SftpReadSettings",
+						"recursive": true,
+						"enablePartitionDiscovery": false,
+						"disableChunking": false
+					},
+					"formatSettings": {
+						"type": "DelimitedTextReadSettings"
+					}
+				}
+			},
+			{
+				"name": "FilterNewFiles",
+				"type": "Filter",
+				"dependsOn": [
+					{
+						"activity": "SetLookupFilenames",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "GetSFTPMetadata",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('GetSFTPMetadata').output.childItems\n\n",
+						"type": "Expression"
+					},
+					"condition": {
+						"value": "@not(contains(variables('lookupFilenamesArray'), item().name))\n",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "GetExistingFilesLookup",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "AzureSqlSource",
+						"sqlReaderQuery": "SELECT FileName FROM ProcessedFilesMetadata",
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "DS_MetaData_SQL_DB",
+						"type": "DatasetReference"
+					},
+					"firstRowOnly": false
+				}
+			},
+			{
+				"name": "SetLookupFilenames",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "GetExistingFilesLookup",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "lookupFilenamesArray",
+					"value": {
+						"value": "@xpath(xml(json(concat('{\"root\": { \"values\": ', string(activity('GetExistingFilesLookup').output.value), '}}'))), '/root/values/FileName/text()')\n",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "ForEach1",
+				"type": "ForEach",
+				"dependsOn": [
+					{
+						"activity": "FilterNewFiles",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"items": {
+						"value": "@activity('FilterNewFiles').output.value",
+						"type": "Expression"
+					},
+					"isSequential": false,
+					"batchCount": 10,
+					"activities": [
+						{
+							"name": "CopySingleFile",
+							"type": "Copy",
+							"dependsOn": [
+								{
+									"activity": "Set variable1",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "DelimitedTextSource",
+									"storeSettings": {
+										"type": "SftpReadSettings",
+										"recursive": true,
+										"enablePartitionDiscovery": false,
+										"disableChunking": false
+									},
+									"formatSettings": {
+										"type": "DelimitedTextReadSettings"
+									}
+								},
+								"sink": {
+									"type": "DelimitedTextSink",
+									"storeSettings": {
+										"type": "AzureBlobFSWriteSettings",
+										"copyBehavior": "FlattenHierarchy"
+									},
+									"formatSettings": {
+										"type": "DelimitedTextWriteSettings",
+										"quoteAllText": true,
+										"fileExtension": ".txt"
+									}
+								},
+								"enableStaging": false,
+								"translator": {
+									"type": "TabularTranslator",
+									"typeConversion": true,
+									"typeConversionSettings": {
+										"allowDataTruncation": true,
+										"treatBooleanAsNumber": false
+									}
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "DS_SFTP_CSV",
+									"type": "DatasetReference",
+									"parameters": {
+										"FileName": "@item().name",
+										"SourcePath": {
+											"value": "@pipeline().parameters.SourceFolderPath",
+											"type": "Expression"
+										}
+									}
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "DS_SFTP_SINK_CSV",
+									"type": "DatasetReference",
+									"parameters": {
+										"SinkFileName": "@item().name",
+										"SinkPath": {
+											"value": "@pipeline().parameters.SinkBasePath",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						},
+						{
+							"name": "Set variable1",
+							"type": "SetVariable",
+							"dependsOn": [],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "LoopStartTime",
+								"value": {
+									"value": "@utcNow()",
+									"type": "Expression"
+								}
+							}
+						},
+						{
+							"name": "Set variable2",
+							"type": "SetVariable",
+							"dependsOn": [
+								{
+									"activity": "CopySingleFile",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "LoopEndTimeSuccess",
+								"value": {
+									"value": "@utcNow()",
+									"type": "Expression"
+								}
+							}
+						},
+						{
+							"name": "Stored procedure1",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "Set variable2",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[dbo].[usp_InsertPipelineLog]",
+								"storedProcedureParameters": {
+									"ActivityName": {
+										"value": "CopySingleFile",
+										"type": "String"
+									},
+									"DurationSeconds": {
+										"value": {
+											"value": "@if(\n  and(\n    not(empty(variables('LoopStartTime'))),\n    not(empty(variables('LoopEndTimeSuccess')))\n  ),\n  div(\n    sub(ticks(variables('LoopEndTimeSuccess')), ticks(variables('LoopStartTime'))),\n    10000000\n  ),\n  null\n)\n",
+											"type": "Expression"
+										},
+										"type": "Int32"
+									},
+									"EndTimeUTC": {
+										"value": {
+											"value": "@variables('LoopEndTimeSuccess')",
+											"type": "Expression"
+										},
+										"type": "DateTime"
+									},
+									"ErrorMessage": {
+										"value": null,
+										"type": "String"
+									},
+									"FileFormat": {
+										"value": {
+											"value": "@if(or(endswith(item().name, '.csv'), endswith(item().name, '.CSV')), 'CSV', if(or(endswith(item().name, '.txt'), endswith(item().name, '.TXT')), 'TXT', 'Other'))",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"FileName": {
+										"value": {
+											"value": "@item().name",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"FileSizeKB": {
+										"value": {
+											"value": "@if(greaterOrEquals(activity('CopySingleFile').output.dataRead, 0), div(activity('CopySingleFile').output.dataRead, 1024), null)",
+											"type": "Expression"
+										},
+										"type": "Int32"
+									},
+									"Frequency": {
+										"value": "Daily",
+										"type": "String"
+									},
+									"PipelineName": {
+										"value": {
+											"value": "@pipeline().Pipeline",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"RecordsRead": {
+										"value": {
+											"value": "@activity('CopySingleFile').output.rowsRead",
+											"type": "Expression"
+										},
+										"type": "Int32"
+									},
+									"RecordsWritten": {
+										"value": {
+											"value": "@activity('CopySingleFile').output.rowsCopied",
+											"type": "Expression"
+										},
+										"type": "Int32"
+									},
+									"RunId": {
+										"value": {
+											"value": "@pipeline().RunId",
+											"type": "Expression"
+										},
+										"type": "Guid"
+									},
+									"SinkConn": {
+										"value": "AzureDataLakeStorage",
+										"type": "String"
+									},
+									"SinkPath": {
+										"value": {
+											"value": "@pipeline().parameters.SinkBasePath",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"SinkType": {
+										"value": "ADLS",
+										"type": "String"
+									},
+									"SourceConn": {
+										"value": "SFTP1",
+										"type": "String"
+									},
+									"SourcePath": {
+										"value": {
+											"value": "@pipeline().parameters.SourceFolderPath",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"SourceType": {
+										"value": "SFTP",
+										"type": "String"
+									},
+									"StartTimeUTC": {
+										"value": {
+											"value": "@variables('LoopStartTime')",
+											"type": "Expression"
+										},
+										"type": "DateTime"
+									},
+									"Status": {
+										"value": "Success",
+										"type": "String"
+									},
+									"TimestampField": {
+										"value": null,
+										"type": "String"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "LS_AzureSqlDatabase",
+								"type": "LinkedServiceReference"
+							}
+						},
+						{
+							"name": "Stored procedure2",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "Set variable3",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[dbo].[usp_InsertPipelineLog]",
+								"storedProcedureParameters": {
+									"ActivityName": {
+										"value": "CopySingleFile",
+										"type": "String"
+									},
+									"DurationSeconds": {
+										"value": {
+											"value": "@if(\n  and(\n    not(empty(variables('LoopStartTime'))),\n    not(empty(variables('LoopEndTimeSuccess')))\n  ),\n  div(\n    sub(ticks(variables('LoopEndTimeSuccess')), ticks(variables('LoopStartTime'))),\n    10000000\n  ),\n  null\n)\n",
+											"type": "Expression"
+										},
+										"type": "Int32"
+									},
+									"EndTimeUTC": {
+										"value": {
+											"value": "@variables('LoopEndTimeSuccess')",
+											"type": "Expression"
+										},
+										"type": "DateTime"
+									},
+									"ErrorMessage": {
+										"value": {
+											"value": "@activity('CopySingleFile').Error.Message",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"FileFormat": {
+										"value": {
+											"value": "@if(or(endswith(item().name, '.csv'), endswith(item().name, '.CSV')), 'CSV', if(or(endswith(item().name, '.txt'), endswith(item().name, '.TXT')), 'TXT', 'Other'))",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"FileName": {
+										"value": {
+											"value": "@item().name",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"FileSizeKB": {
+										"value": null,
+										"type": "Int32"
+									},
+									"Frequency": {
+										"value": "Daily",
+										"type": "String"
+									},
+									"PipelineName": {
+										"value": {
+											"value": "@pipeline().Pipeline",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"RecordsRead": {
+										"value": null,
+										"type": "Int32"
+									},
+									"RecordsWritten": {
+										"value": null,
+										"type": "Int32"
+									},
+									"RunId": {
+										"value": {
+											"value": "@pipeline().RunId",
+											"type": "Expression"
+										},
+										"type": "Guid"
+									},
+									"SinkConn": {
+										"value": "AzureDataLakeStorage",
+										"type": "String"
+									},
+									"SinkPath": {
+										"value": {
+											"value": "@pipeline().parameters.SinkBasePath",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"SinkType": {
+										"value": "ADLS",
+										"type": "String"
+									},
+									"SourceConn": {
+										"value": "SFTP1",
+										"type": "String"
+									},
+									"SourcePath": {
+										"value": {
+											"value": "@pipeline().parameters.SourceFolderPath",
+											"type": "Expression"
+										},
+										"type": "String"
+									},
+									"SourceType": {
+										"value": "SFTP",
+										"type": "String"
+									},
+									"StartTimeUTC": {
+										"value": {
+											"value": "@variables('LoopStartTime')",
+											"type": "Expression"
+										},
+										"type": "DateTime"
+									},
+									"Status": {
+										"value": "Failure",
+										"type": "String"
+									},
+									"TimestampField": {
+										"value": null,
+										"type": "String"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "LS_AzureSqlDatabase",
+								"type": "LinkedServiceReference"
+							}
+						},
+						{
+							"name": "Set variable3",
+							"type": "SetVariable",
+							"dependsOn": [
+								{
+									"activity": "CopySingleFile",
+									"dependencyConditions": [
+										"Failed"
+									]
+								}
+							],
+							"policy": {
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"variableName": "LoopEndTimeSuccess",
+								"value": {
+									"value": "@utcNow()",
+									"type": "Expression"
+								}
+							}
+						},
+						{
+							"name": "UpdateMetaDataTable",
+							"type": "Script",
+							"dependsOn": [
+								{
+									"activity": "CopySingleFile",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"linkedServiceName": {
+								"referenceName": "LS_AzureSqlDatabase",
+								"type": "LinkedServiceReference"
+							},
+							"typeProperties": {
+								"scripts": [
+									{
+										"type": "Query",
+										"text": {
+											"value": "@concat(\n  'INSERT INTO dbo.ProcessedFilesMetadata (FileName) VALUES (''', item().name, ''')'\n)\n",
+											"type": "Expression"
+										}
+									}
+								],
+								"scriptBlockExecutionTimeout": "02:00:00"
+							}
+						}
+					]
+				}
+			}
+		],
+		"parameters": {
+			"SourceFolderPath": {
+				"type": "string"
+			},
+			"SinkBasePath": {
+				"type": "string"
+			}
+		},
+		"variables": {
+			"lookupFilenamesArray": {
+				"type": "Array"
+			},
+			"LoopStartTime": {
+				"type": "String"
+			},
+			"LoopEndTimeSuccess": {
+				"type": "String"
+			}
+		},
+		"annotations": []
+	}
+}

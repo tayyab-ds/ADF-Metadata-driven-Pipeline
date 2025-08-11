@@ -1,0 +1,21 @@
+{
+	"name": "DS_MockarooAPI_AzureBlobStorage_Sink",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "LS_AzureBlobStorage_Sink",
+			"type": "LinkedServiceReference"
+		},
+		"annotations": [],
+		"type": "Json",
+		"typeProperties": {
+			"location": {
+				"type": "AzureBlobStorageLocation",
+				"fileName": "Movies",
+				"folderPath": "API_Files",
+				"container": "metadatadrivenadfpipeline"
+			}
+		},
+		"schema": {}
+	},
+	"type": "Microsoft.DataFactory/factories/datasets"
+}

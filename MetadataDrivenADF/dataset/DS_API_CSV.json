@@ -1,0 +1,21 @@
+{
+	"name": "DS_API_CSV",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "LS_Mockaroo_API",
+			"type": "LinkedServiceReference"
+		},
+		"annotations": [],
+		"type": "DelimitedText",
+		"typeProperties": {
+			"location": {
+				"type": "HttpServerLocation"
+			},
+			"columnDelimiter": ",",
+			"escapeChar": "\\",
+			"firstRowAsHeader": true,
+			"quoteChar": "\""
+		},
+		"schema": []
+	}
+}
